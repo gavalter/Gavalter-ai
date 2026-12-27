@@ -1,0 +1,6 @@
+{
+  "name": "JARVIS — GAVALTER Business OS",
+  "description": "Mobile-first offline-ready business operating system prototype for GAVALTER, a Uganda B2B supplier of coding, sealing, filling and packaging equipment. Sample data only.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
