@@ -12,12 +12,26 @@
  * - orders          -> supabase.from('orders')
  * - chatMessages    -> supabase.from('jarvis_notes')
  *
- * IMPORTANT: Made-up sample data only. No database, API keys, AI calls, or
- * real outbound messaging.
+ * IMPORTANT: Runs on made-up sample data saved locally in your browser when
+ * Supabase environment variables are not set. Once VITE_SUPABASE_URL and
+ * VITE_SUPABASE_ANON_KEY are configured (for example after pushing to GitHub
+ * and adding them to your deployment environment), all reads and writes sync
+ * with Supabase while keeping a localStorage cache for offline startup.
  */
+
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const IS_SAMPLE_DATA = true;
 const STORAGE_KEY = 'gavalter_jarvis_sample_state_v1';
+
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+
+export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+const supabase: SupabaseClient | null = isSupabaseConfigured
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
 
 export type ScreenId = 'today' | 'messages' | 'followups' | 'orders' | 'ask';
 
@@ -594,7 +608,7 @@ export function createSampleSeedState(): JarvisAppState {
       {
         id: 'chat-01',
         sender: 'jarvis',
-        text: 'Welcome to JARVIS for GAVALTER. I am running on local sample data only — no live AI, database, or sending is connected. Ask about today’s approvals, cash received, overdue follow-ups, or order margins.',
+        text: 'Welcome to Neon, your assistant for GAVALTER’s JARVIS workspace. I am running on local sample data only — no live AI, database, or sending is connected. Ask about today’s approvals, cash received, overdue follow-ups, or order margins.',
         timestamp: '08:00',
         isSimulated: true,
       },
@@ -622,6 +636,16 @@ function loadState(): JarvisAppState {
       const seed = createSampleSeedState();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
       return seed;
+    }
+    if (Array.isArray(parsed.chatMessages)) {
+      parsed.chatMessages = parsed.chatMessages.map((msg) =>
+        msg.id === 'chat-01' && msg.text.startsWith('Welcome to JARVIS for GAVALTER.')
+          ? {
+              ...msg,
+              text: 'Welcome to Neon, your assistant for GAVALTER’s JARVIS workspace. I am running on local sample data only — no live AI, database, or sending is connected. Ask about today’s approvals, cash received, overdue follow-ups, or order margins.',
+            }
+          : msg
+      );
     }
     return parsed;
   } catch {
@@ -705,11 +729,220 @@ function buildPlaceholderReply(prompt: string, state: JarvisAppState): string {
 }
 
 // ============================================================================
-// Public Repository API (Supabase-ready async interface)
+// Supabase Row Mappers (matching supabase/schema.sql)
+// ============================================================================
+
+interface ApprovalRow {
+  id: string;
+  kind: ApprovalKind;
+  company: string;
+  contact_name: string;
+  location: string;
+  subject: string;
+  channel: ApprovalItem['channel'];
+  draft_body: string;
+  estimated_value_ugx: number;
+  created_at_label: string;
+  status: ApprovalStatus;
+  decided_at: string | null;
+}
+
+interface EnquiryRow {
+  id: string;
+  company: string;
+  contact_name: string;
+  location: string;
+  phone: string;
+  channel: MessageChannel;
+  equipment_category: MessageEnquiry['equipmentCategory'];
+  subject: string;
+  incoming_text: string;
+  draft_reply: string;
+  received_at: string;
+  is_today: boolean;
+  status: MessageStatus;
+  estimated_value_ugx: number;
+}
+
+interface FollowUpRow {
+  id: string;
+  contact_name: string;
+  company: string;
+  location: string;
+  phone: string;
+  next_action: string;
+  due_date: string;
+  due_label: string;
+  equipment_ref: string;
+  status: FollowUpStatus;
+  notes: string;
+}
+
+interface OrderRow {
+  id: string;
+  order_number: string;
+  company: string;
+  contact_name: string;
+  location: string;
+  equipment: string;
+  category: OrderItem['category'];
+  status: OrderStatus;
+  total_price_ugx: number;
+  amount_paid_ugx: number;
+  equipment_cost_ugx: number;
+  freight_clearing_ugx: number;
+  local_delivery_ugx: number;
+  order_date: string;
+  received_today_ugx: number;
+  notes: string;
+}
+
+interface JarvisNoteRow {
+  id: string;
+  sender: 'user' | 'jarvis';
+  text: string;
+  timestamp_label: string;
+  is_simulated: boolean;
+}
+
+const mapApprovalFromRow = (row: ApprovalRow): ApprovalItem => ({
+  id: row.id,
+  kind: row.kind,
+  company: row.company,
+  contactName: row.contact_name,
+  location: row.location,
+  subject: row.subject,
+  channel: row.channel,
+  draftBody: row.draft_body,
+  estimatedValueUGX: Number(row.estimated_value_ugx) || 0,
+  createdAt: row.created_at_label,
+  status: row.status,
+  decidedAt: row.decided_at ?? undefined,
+});
+
+const mapEnquiryFromRow = (row: EnquiryRow): MessageEnquiry => ({
+  id: row.id,
+  company: row.company,
+  contactName: row.contact_name,
+  location: row.location,
+  phone: row.phone,
+  channel: row.channel,
+  equipmentCategory: row.equipment_category,
+  subject: row.subject,
+  incomingText: row.incoming_text,
+  draftReply: row.draft_reply,
+  receivedAt: row.received_at,
+  isToday: Boolean(row.is_today),
+  status: row.status,
+  estimatedValueUGX: Number(row.estimated_value_ugx) || 0,
+});
+
+const mapFollowUpFromRow = (row: FollowUpRow): FollowUpItem => ({
+  id: row.id,
+  contactName: row.contact_name,
+  company: row.company,
+  location: row.location,
+  phone: row.phone,
+  nextAction: row.next_action,
+  dueDate: row.due_date,
+  dueLabel: row.due_label,
+  equipmentRef: row.equipment_ref,
+  status: row.status,
+  notes: row.notes,
+});
+
+const mapOrderFromRow = (row: OrderRow): OrderItem => ({
+  id: row.id,
+  orderNumber: row.order_number,
+  company: row.company,
+  contactName: row.contact_name,
+  location: row.location,
+  equipment: row.equipment,
+  category: row.category,
+  status: row.status,
+  totalPriceUGX: Number(row.total_price_ugx) || 0,
+  amountPaidUGX: Number(row.amount_paid_ugx) || 0,
+  equipmentCostUGX: Number(row.equipment_cost_ugx) || 0,
+  freightClearingUGX: Number(row.freight_clearing_ugx) || 0,
+  localDeliveryUGX: Number(row.local_delivery_ugx) || 0,
+  orderDate: row.order_date,
+  receivedTodayUGX: Number(row.received_today_ugx) || 0,
+  notes: row.notes,
+});
+
+const mapNoteFromRow = (row: JarvisNoteRow): JarvisChatMessage => ({
+  id: row.id,
+  sender: row.sender,
+  text: row.text,
+  timestamp: row.timestamp_label,
+  isSimulated: Boolean(row.is_simulated),
+});
+
+async function syncToSupabase(
+  task: (client: SupabaseClient) => PromiseLike<{ error: unknown }>
+): Promise<void> {
+  if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return;
+  }
+  try {
+    await task(supabase);
+  } catch {
+    // Keep offline localStorage copy intact if remote sync is unavailable
+  }
+}
+
+// ============================================================================
+// Public Repository API (Supabase-connected when env vars are set, offline-safe)
 // ============================================================================
 
 export const jarvisRepository = {
   async getState(): Promise<JarvisAppState> {
+    if (supabase && (typeof navigator === 'undefined' || navigator.onLine)) {
+      try {
+        const [approvalsRes, enquiriesRes, followUpsRes, ordersRes, notesRes] =
+          await Promise.all([
+            supabase.from('approvals').select('*').order('created_at_label', { ascending: true }),
+            supabase.from('enquiries').select('*').order('updated_at', { ascending: false }),
+            supabase.from('follow_ups').select('*').order('due_date', { ascending: true }),
+            supabase.from('orders').select('*').order('order_date', { ascending: false }),
+            supabase.from('jarvis_notes').select('*').order('created_at', { ascending: true }),
+          ]);
+
+        const hasError =
+          approvalsRes.error ||
+          enquiriesRes.error ||
+          followUpsRes.error ||
+          ordersRes.error ||
+          notesRes.error;
+
+        if (!hasError) {
+          const remoteCount =
+            (approvalsRes.data?.length ?? 0) +
+            (enquiriesRes.data?.length ?? 0) +
+            (followUpsRes.data?.length ?? 0) +
+            (ordersRes.data?.length ?? 0);
+
+          if (remoteCount > 0) {
+            const seed = createSampleSeedState();
+            const remoteState: JarvisAppState = {
+              referenceDate: getTodayISO(),
+              lastUpdatedAt: new Date().toISOString(),
+              approvals: ((approvalsRes.data ?? []) as ApprovalRow[]).map(mapApprovalFromRow),
+              messages: ((enquiriesRes.data ?? []) as EnquiryRow[]).map(mapEnquiryFromRow),
+              followUps: ((followUpsRes.data ?? []) as FollowUpRow[]).map(mapFollowUpFromRow),
+              orders: ((ordersRes.data ?? []) as OrderRow[]).map(mapOrderFromRow),
+              chatMessages:
+                (notesRes.data?.length ?? 0) > 0
+                  ? ((notesRes.data ?? []) as JarvisNoteRow[]).map(mapNoteFromRow)
+                  : seed.chatMessages,
+            };
+            return saveState(remoteState);
+          }
+        }
+      } catch {
+        // Fall through to cached localStorage state when offline or unreachable
+      }
+    }
     return loadState();
   },
 
@@ -724,10 +957,15 @@ export const jarvisRepository = {
     status: ApprovalStatus
   ): Promise<JarvisAppState> {
     const state = loadState();
+    const decidedAt = status === 'pending' ? undefined : getTimeLabel();
     const approvals = state.approvals.map((item) =>
-      item.id === id
-        ? { ...item, status, decidedAt: status === 'pending' ? undefined : getTimeLabel() }
-        : item
+      item.id === id ? { ...item, status, decidedAt } : item
+    );
+    await syncToSupabase((client) =>
+      client
+        .from('approvals')
+        .update({ status, decided_at: decidedAt ?? null, updated_at: new Date().toISOString() })
+        .eq('id', id)
     );
     return saveState({ ...state, approvals });
   },
@@ -738,26 +976,50 @@ export const jarvisRepository = {
     approveImmediately = false
   ): Promise<JarvisAppState> {
     const state = loadState();
-    const approvals = state.approvals.map((item) =>
-      item.id === id
-        ? {
-            ...item,
-            draftBody: draftBody.trim() || item.draftBody,
-            status: approveImmediately ? ('approved' as const) : item.status,
-            decidedAt: approveImmediately ? getTimeLabel() : item.decidedAt,
-          }
-        : item
-    );
+    let updatedItem: ApprovalItem | undefined;
+    const approvals = state.approvals.map((item) => {
+      if (item.id !== id) return item;
+      updatedItem = {
+        ...item,
+        draftBody: draftBody.trim() || item.draftBody,
+        status: approveImmediately ? ('approved' as const) : item.status,
+        decidedAt: approveImmediately ? getTimeLabel() : item.decidedAt,
+      };
+      return updatedItem;
+    });
+    if (updatedItem) {
+      const row = updatedItem;
+      await syncToSupabase((client) =>
+        client
+          .from('approvals')
+          .update({
+            draft_body: row.draftBody,
+            status: row.status,
+            decided_at: row.decidedAt ?? null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id)
+      );
+    }
     return saveState({ ...state, approvals });
   },
 
   // --- Messages ---
   async saveMessageDraft(id: string, draftReply: string): Promise<JarvisAppState> {
     const state = loadState();
+    const clean = draftReply.trim();
     const messages = state.messages.map((msg) =>
-      msg.id === id
-        ? { ...msg, draftReply: draftReply.trim(), status: 'draft_ready' as const }
-        : msg
+      msg.id === id ? { ...msg, draftReply: clean, status: 'draft_ready' as const } : msg
+    );
+    await syncToSupabase((client) =>
+      client
+        .from('enquiries')
+        .update({
+          draft_reply: clean,
+          status: 'draft_ready',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
     );
     return saveState({ ...state, messages });
   },
@@ -767,6 +1029,12 @@ export const jarvisRepository = {
     const messages = state.messages.map((msg) =>
       msg.id === id ? { ...msg, status } : msg
     );
+    await syncToSupabase((client) =>
+      client
+        .from('enquiries')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', id)
+    );
     return saveState({ ...state, messages });
   },
 
@@ -774,19 +1042,40 @@ export const jarvisRepository = {
   async toggleFollowUpDone(id: string): Promise<JarvisAppState> {
     const state = loadState();
     const today = getTodayISO();
+    let updatedItem: FollowUpItem | undefined;
     const followUps = state.followUps.map((fu) => {
       if (fu.id !== id) return fu;
       if (fu.status === 'done') {
         const nextStatus: FollowUpStatus =
           fu.dueDate < today ? 'overdue' : fu.dueDate === today ? 'due_today' : 'upcoming';
-        return {
+        updatedItem = {
           ...fu,
           status: nextStatus,
-          dueLabel: nextStatus === 'overdue' ? 'Overdue' : nextStatus === 'due_today' ? 'Today' : fu.dueDate,
+          dueLabel:
+            nextStatus === 'overdue'
+              ? 'Overdue'
+              : nextStatus === 'due_today'
+              ? 'Today'
+              : fu.dueDate,
         };
+        return updatedItem;
       }
-      return { ...fu, status: 'done' as const, dueLabel: 'Completed' };
+      updatedItem = { ...fu, status: 'done' as const, dueLabel: 'Completed' };
+      return updatedItem;
     });
+    if (updatedItem) {
+      const row = updatedItem;
+      await syncToSupabase((client) =>
+        client
+          .from('follow_ups')
+          .update({
+            status: row.status,
+            due_label: row.dueLabel,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id)
+      );
+    }
     return saveState({ ...state, followUps });
   },
 
@@ -822,6 +1111,21 @@ export const jarvisRepository = {
       status,
       notes: input.notes.trim(),
     };
+    await syncToSupabase((client) =>
+      client.from('follow_ups').insert({
+        id: nextItem.id,
+        contact_name: nextItem.contactName,
+        company: nextItem.company,
+        location: nextItem.location,
+        phone: nextItem.phone,
+        next_action: nextItem.nextAction,
+        due_date: nextItem.dueDate,
+        due_label: nextItem.dueLabel,
+        equipment_ref: nextItem.equipmentRef,
+        status: nextItem.status,
+        notes: nextItem.notes,
+      })
+    );
     return saveState({ ...state, followUps: [nextItem, ...state.followUps] });
   },
 
@@ -831,6 +1135,12 @@ export const jarvisRepository = {
     const orders = state.orders.map((order) =>
       order.id === id ? { ...order, status } : order
     );
+    await syncToSupabase((client) =>
+      client
+        .from('orders')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', id)
+    );
     return saveState({ ...state, orders });
   },
 
@@ -838,6 +1148,7 @@ export const jarvisRepository = {
     const state = loadState();
     const add = Math.max(0, Math.round(amountUGX));
     if (add === 0) return state;
+    let updatedOrder: OrderItem | undefined;
     const orders = state.orders.map((order) => {
       if (order.id !== id) return order;
       const nextPaid = Math.min(order.totalPriceUGX, order.amountPaidUGX + add);
@@ -847,13 +1158,28 @@ export const jarvisRepository = {
           : order.status === 'Quoted'
           ? 'Deposit Paid'
           : order.status;
-      return {
+      updatedOrder = {
         ...order,
         amountPaidUGX: nextPaid,
         receivedTodayUGX: order.receivedTodayUGX + (nextPaid - order.amountPaidUGX),
         status: nextStatus,
       };
+      return updatedOrder;
     });
+    if (updatedOrder) {
+      const row = updatedOrder;
+      await syncToSupabase((client) =>
+        client
+          .from('orders')
+          .update({
+            amount_paid_ugx: row.amountPaidUGX,
+            received_today_ugx: row.receivedTodayUGX,
+            status: row.status,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id)
+      );
+    }
     return saveState({ ...state, orders });
   },
 
@@ -894,10 +1220,30 @@ export const jarvisRepository = {
       receivedTodayUGX: paid,
       notes: input.notes.trim(),
     };
+    await syncToSupabase((client) =>
+      client.from('orders').insert({
+        id: order.id,
+        order_number: order.orderNumber,
+        company: order.company,
+        contact_name: order.contactName,
+        location: order.location,
+        equipment: order.equipment,
+        category: order.category,
+        status: order.status,
+        total_price_ugx: order.totalPriceUGX,
+        amount_paid_ugx: order.amountPaidUGX,
+        equipment_cost_ugx: order.equipmentCostUGX,
+        freight_clearing_ugx: order.freightClearingUGX,
+        local_delivery_ugx: order.localDeliveryUGX,
+        order_date: order.orderDate,
+        received_today_ugx: order.receivedTodayUGX,
+        notes: order.notes,
+      })
+    );
     return saveState({ ...state, orders: [order, ...state.orders] });
   },
 
-  // --- Ask JARVIS (placeholder replies only) ---
+  // --- Ask Neon (placeholder replies only) ---
   async sendAskPrompt(text: string): Promise<JarvisAppState> {
     const clean = text.trim();
     if (!clean) return loadState();
@@ -916,6 +1262,24 @@ export const jarvisRepository = {
       timestamp: getTimeLabel(),
       isSimulated: true,
     };
+    await syncToSupabase((client) =>
+      client.from('jarvis_notes').insert([
+        {
+          id: userMsg.id,
+          sender: userMsg.sender,
+          text: userMsg.text,
+          timestamp_label: userMsg.timestamp,
+          is_simulated: userMsg.isSimulated,
+        },
+        {
+          id: botMsg.id,
+          sender: botMsg.sender,
+          text: botMsg.text,
+          timestamp_label: botMsg.timestamp,
+          is_simulated: botMsg.isSimulated,
+        },
+      ])
+    );
     return saveState({
       ...state,
       chatMessages: [...state.chatMessages, userMsg, botMsg],
@@ -925,6 +1289,9 @@ export const jarvisRepository = {
   async clearChatHistory(): Promise<JarvisAppState> {
     const state = loadState();
     const seed = createSampleSeedState();
+    await syncToSupabase((client) =>
+      client.from('jarvis_notes').delete().neq('id', '')
+    );
     return saveState({ ...state, chatMessages: seed.chatMessages });
   },
 };

@@ -37,7 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'messages', label: 'Messages', shortLabel: 'Messages', icon: Inbox },
   { id: 'followups', label: 'Follow-ups', shortLabel: 'Follow-ups', icon: CalendarClock },
   { id: 'orders', label: 'Orders', shortLabel: 'Orders', icon: Package },
-  { id: 'ask', label: 'Ask JARVIS', shortLabel: 'Ask', icon: MessageSquare },
+  { id: 'ask', label: 'Ask Neon', shortLabel: 'Neon', icon: MessageSquare },
 ];
 
 export default function App() {

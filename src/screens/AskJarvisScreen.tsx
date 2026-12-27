@@ -89,7 +89,7 @@ export function AskJarvisScreen({
             Placeholder replies only · No AI API or live audio calls
           </p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-100">
-            Ask JARVIS
+            Ask Neon
           </h1>
         </div>
         <button
@@ -124,7 +124,7 @@ export function AskJarvisScreen({
                 {msg.text}
               </div>
               <p className="mt-1 px-1 text-[11px] font-mono tabular-nums text-slate-500">
-                {isUser ? 'You' : 'JARVIS (placeholder)'} · {msg.timestamp}
+                {isUser ? 'You' : 'Neon (placeholder)'} · {msg.timestamp}
               </p>
             </div>
           );
@@ -172,7 +172,7 @@ export function AskJarvisScreen({
           placeholder={
             listening
               ? 'Simulating voice phrase...'
-              : 'Ask about approvals, cash, orders...'
+              : 'Ask Neon about approvals, cash, orders...'
           }
           className="flex-1 min-h-[48px] rounded-xl border border-slate-700/90 bg-[#0E131B] px-4 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
         />
